@@ -1,0 +1,6 @@
+model
+*/_pycache_
+
+wandb
+
+.env
