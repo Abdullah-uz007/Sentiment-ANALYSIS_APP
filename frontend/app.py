@@ -198,7 +198,7 @@ def main():
                     
                     # Summary statistics
                     predictions = results['predictions']
-                    positive_count = sum(1 for p in predictions if p['label'] == 'Positive')
+                    positive_count = sum(1 for p in predictions if p['label'] == 'positive')
                     negative_count = len(predictions) - positive_count
                     
                     col1, col2, col3 = st.columns(3)

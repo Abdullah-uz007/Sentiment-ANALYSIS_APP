@@ -84,6 +84,24 @@ async def lifespan(app: FastAPI):
 
 app.router.lifespan_context = lifespan
 
+def normalize_label(label: str) -> str:
+    """Map model labels (POSITIVE, LABEL_1, positive...) to 'positive' or 'negative'."""
+    return "positive" if label.upper() in {"POSITIVE", "LABEL_1", "POS"} else "negative"
+
+
+def to_response(text: str, result: dict) -> SentimentResponse:
+    return SentimentResponse(
+        text=text,
+        label=normalize_label(result["label"]),
+        score=result["score"],
+        confidence_percentage=round(result["score"] * 100, 2),
+    )
+
+
+class BatchResponse(BaseModel):
+    predictions: list[SentimentResponse]
+
+
 # ------------------- Routes ------------------- #
 @app.get("/")
 async def root():
@@ -103,22 +121,24 @@ async def predict_sentiment(input_data: TextInput):
         raise HTTPException(status_code=503, detail="Model is not loaded.")
 
     try:
-        results = classifier(input_data.text)
-        result = results[0]
-
-        confidence_percentage = round(result['score'] * 100, 2)
-        response = SentimentResponse(
-            text=input_data.text,
-            label=result['label'],
-            score=result['score'],
-            confidence_percentage=confidence_percentage
-        )
-        return response
+        result = classifier(input_data.text)[0]
+        return to_response(input_data.text, result)
     except Exception as e:
         logger.error(f"Error during prediction: {e}")
         raise HTTPException(status_code=500, detail="Error during prediction.")
 
+@app.post("/batch_predict", response_model=BatchResponse)
+async def batch_predict(texts: list[str]):
+    if classifier is None:
+        raise HTTPException(status_code=503, detail="Model is not loaded.")
+    try:
+        results = classifier(texts)
+        return BatchResponse(predictions=[to_response(t, r) for t, r in zip(texts, results)])
+    except Exception as e:
+        logger.error(f"Error during batch prediction: {e}")
+        raise HTTPException(status_code=500, detail="Error during batch prediction.")
+
 # ------------------- Run Uvicorn ------------------- #
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("backend.app:app", host="127.0.0.1", port=8000, reload=True)
+    uvicorn.run(app, host="0.0.0.0", port=8000)
